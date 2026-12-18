@@ -3,13 +3,14 @@ package com.codevanta.rootassistant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit
 private val Gold = Color(0xFFD6AD55)
 private val Dark = Color(0xFF101014)
 private val Ivory = Color(0xFFF7F2E8)
+private const val MAGISK_URL = "https://github.com/topjohnwu/Magisk/releases"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +40,7 @@ private data class DeviceSnapshot(
     val device: String = Build.DEVICE.orUnknown(),
     val product: String = Build.PRODUCT.orUnknown(),
     val hardware: String = Build.HARDWARE.orUnknown(),
-    val soc: String = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orUnknown() else "Not exposed by this Android version",
+    val soc: String = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orUnknown() else "Not exposed",
     val android: String = Build.VERSION.RELEASE.orUnknown(),
     val sdk: Int = Build.VERSION.SDK_INT,
     val securityPatch: String = Build.VERSION.SECURITY_PATCH.orUnknown(),
@@ -82,21 +84,19 @@ fun RootAssistantApp() {
             topBar = {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("ANDROID ROOT ASSISTANT", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("Multi-device compatibility workspace", color = foreground, fontSize = 12.sp)
+                        Text("◈  ANDROID ROOT ASSISTANT", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Device tools • Magisk workflow", color = foreground, fontSize = 12.sp)
                     }
-                    TextButton(onClick = { dark = !dark }) {
-                        Text(if (dark) "LIGHT" else "DARK", color = Gold)
-                    }
+                    TextButton(onClick = { dark = !dark }) { Text(if (dark) "LIGHT" else "DARK", color = Gold) }
                 }
             },
             bottomBar = {
                 NavigationBar {
-                    listOf("Home", "Device", "Compatibility", "Safety").forEachIndexed { index, label ->
+                    listOf("Home", "Device", "Root", "Safety").forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
-                            icon = { Text(listOf("⌂", "▣", "✓", "盾")[index]) },
+                            icon = { Text(listOf("⌂", "▣", "⬡", "盾")[index]) },
                             label = { Text(label) }
                         )
                     }
@@ -112,10 +112,9 @@ fun RootAssistantApp() {
                     0 -> {
                         item { Text("Welcome", color = foreground, fontSize = 27.sp, fontWeight = FontWeight.Bold) }
                         item { InfoCard("Detected device", "${device.manufacturer} ${device.model}\nAndroid ${device.android} • API ${device.sdk}") }
-                        item { InfoCard("Root status", "Not verified yet. Use the Device tab to run an optional, user-approved root check.") }
-                        item { InfoCard("Multi-brand design", "The app is being structured for Samsung, Google Pixel, Xiaomi, OnePlus, Motorola, Vivo, Oppo, Realme and other Android devices. Each model still needs its own verified compatibility record.") }
-                        item { InfoCard("Important limitation", "A normal Android app cannot silently unlock a locked bootloader or write protected boot partitions. Supported devices may require an OEM unlock process and a computer with official platform-tools.") }
-                        item { InfoCard("First target", "Vivo V30 is the first device profile to validate. We will not label it rootable until its exact model, firmware and bootloader-unlock path are confirmed.") }
+                        item { RootCheckCard() }
+                        item { InfoCard("Rooting requirements", "Root is device-specific. The bootloader must support and be unlocked through the manufacturer's permitted process. A matching stock boot/init_boot image and a verified recovery route are required.") }
+                        item { InfoCard("First target", "Vivo V30 remains NOT VERIFIED until the exact regional model, firmware and bootloader-unlock support are checked. Do not flash an image from another variant.") }
                     }
                     1 -> {
                         item { Text("Device diagnostics", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
@@ -123,21 +122,26 @@ fun RootAssistantApp() {
                         item { InfoCard("Build identifiers", "Device: ${device.device}\nProduct: ${device.product}\nHardware: ${device.hardware}\nSoC: ${device.soc}") }
                         item { InfoCard("Android / security", "Android ${device.android} (API ${device.sdk})\nSecurity patch: ${device.securityPatch}") }
                         item { InfoCard("Build fingerprint", device.fingerprint) }
-                        item {
-                            Button(
-                                onClick = { copyToClipboard(context, "Android device report", device.report()) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("COPY DEVICE REPORT") }
-                        }
-                        item { RootCheckCard() }
-                        item { InfoCard("Share the report", "Copy this report and share it with the project developer to create an accurate device profile. It contains device/build identifiers; review it before sharing publicly.") }
+                        item { Button(onClick = { copyToClipboard(context, "Android device report", device.report()) }, modifier = Modifier.fillMaxWidth()) { Text("COPY DEVICE REPORT") } }
                     }
                     2 -> {
-                        item { Text("Compatibility checker", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
-                        item { InfoCard("Current result", "NOT VERIFIED — this app does not yet have a signed, tested rooting profile for this exact device/build.") }
-                        item { InfoCard("What must be verified", "1. Exact model and regional variant\n2. Bootloader unlock policy\n3. Firmware build and matching boot/init_boot image\n4. Partition layout and A/B slot behavior\n5. A tested recovery path") }
-                        item { InfoCard("No unsafe guesses", "The app will not download or flash a boot image based only on a marketing name such as “V30”. Similar phone names can have different hardware and firmware.") }
-                        item { InfoCard("Supported workflow", "When a device has a verified method, the app can prepare the exact files and walk through the supported Magisk installation workflow. Flashing remains a deliberate, confirmed action.") }
+                        item { Text("Root / Unroot", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                        item { InfoCard("Important", "This app cannot bypass a locked bootloader or silently write protected partitions. The buttons below open the official Magisk app/release page. You must use the exact boot image for your installed firmware and confirm every bootloader/fastboot operation yourself.") }
+                        item {
+                            Button(onClick = { openMagisk(context) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("START ROOT SETUP • OPEN MAGISK")
+                            }
+                        }
+                        item { InfoCard("Root setup steps", "1. Back up your data. Bootloader unlocking usually factory-resets the phone.\n2. Confirm the exact model and firmware build.\n3. Obtain the matching stock boot.img or init_boot.img from the same firmware.\n4. Use Magisk to patch that image.\n5. Follow the verified device-specific fastboot instructions to flash the patched image.\n6. Reboot and return here to check root.") }
+                        item { Divider(color = Gold.copy(alpha = 0.45f)) }
+                        item { Text("Remove root", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                        item { InfoCard("Unroot safely", "Use Magisk's built-in Uninstall Magisk option and choose Complete Uninstall. If you previously modified boot/init_boot manually, restore only the exact original image for this firmware. Never flash a guessed stock image.") }
+                        item {
+                            OutlinedButton(onClick = { openMagisk(context) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("UNROOT • OPEN MAGISK UNINSTALL")
+                            }
+                        }
+                        item { InfoCard("No automatic destructive flash", "Unrooting can cause a boot loop if the wrong stock image is restored. This app therefore does not issue blind fastboot flash or partition erase commands.") }
                     }
                     else -> {
                         item { Text("Safety center", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
@@ -147,12 +151,12 @@ fun RootAssistantApp() {
                             "Use firmware only for the exact model, region and installed build.",
                             "Keep the original boot/init_boot image and a recovery package.",
                             "Never flash files from an unverified source.",
-                            "Do not proceed if the bootloader unlock option is unavailable or the method is unclear.",
+                            "Stop if OEM unlocking is unavailable or the method is unclear.",
                             "Rooting can affect warranty, banking apps, DRM and device security."
                         ).forEachIndexed { index, text ->
                             item { InfoCard("Safety rule ${index + 1}", text) }
                         }
-                        item { InfoCard("Official project references", "Magisk: github.com/topjohnwu/Magisk\nAndroid platform-tools: developer.android.com/tools/releases/platform-tools\nAndroid bootloader documentation: source.android.com/docs/core/architecture/bootloader") }
+                        item { InfoCard("Official references", "Magisk: github.com/topjohnwu/Magisk\nPlatform-tools: developer.android.com/tools/releases/platform-tools\nBootloader docs: source.android.com/docs/core/architecture/bootloader") }
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
@@ -161,44 +165,53 @@ fun RootAssistantApp() {
     }
 }
 
+private fun openMagisk(context: Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage("com.topjohnwu.magisk")
+    try {
+        if (launch != null) context.startActivity(launch)
+        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MAGISK_URL)))
+    } catch (_: Exception) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MAGISK_URL)))
+    }
+}
+
 @Composable
 private fun RootCheckCard() {
-    var result by remember { mutableStateOf("Not checked. This check only asks whether a working su command is already available.") }
+    var result by remember { mutableStateOf("Not checked. This checks for an existing superuser service; it does not install root.") }
     var checking by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Existing root check", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("Existing root status", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(result)
             Button(
                 enabled = !checking,
                 onClick = {
                     checking = true
-                    result = "Waiting for the Android superuser permission prompt…"
+                    result = "Waiting for superuser permission if root is already installed…"
                     Thread {
                         val check = try {
                             val process = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-                            val completed = process.waitFor(5, TimeUnit.SECONDS)
+                            val completed = process.waitFor(8, TimeUnit.SECONDS)
                             if (!completed) {
                                 process.destroyForcibly()
-                                "Timed out. No root result could be confirmed."
+                                "Timed out. Root could not be confirmed."
                             } else {
                                 val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
                                 if (process.exitValue() == 0 && output.contains("uid=0")) "ROOT ACCESS CONFIRMED: $output"
-                                else "Root not confirmed. su returned: ${output.ifBlank { "no output" }}"
+                                else "Root not confirmed: ${output.ifBlank { "no output" }}"
                             }
                         } catch (_: Exception) {
-                            "Root not detected. This check does not install root."
+                            "Root not detected. Use the Root tab for the supported Magisk workflow."
                         }
                         (context as? ComponentActivity)?.runOnUiThread {
                             result = check
                             checking = false
-                        } ?: run { checking = false }
+                        }
                     }.start()
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (checking) "CHECKING…" else "CHECK EXISTING ROOT") }
-            Text("This is a read-only check. It does not exploit the device, unlock the bootloader or flash partitions.", style = MaterialTheme.typography.bodySmall)
+            ) { Text(if (checking) "CHECKING…" else "CHECK ROOT STATUS") }
         }
     }
 }
