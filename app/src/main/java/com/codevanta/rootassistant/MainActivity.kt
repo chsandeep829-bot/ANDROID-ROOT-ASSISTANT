@@ -128,9 +128,16 @@ fun RootAssistantApp() {
                         item { Text("Root / Unroot", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
                         item { InfoCard("Important", "This app cannot bypass a locked bootloader or silently write protected partitions. The buttons below open the official Magisk app/release page. You must use the exact boot image for your installed firmware and confirm every bootloader/fastboot operation yourself.") }
                         item {
+                            val magiskInstalled = remember { isMagiskInstalled(context) }
                             Button(onClick = { openMagisk(context) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("START ROOT SETUP • OPEN MAGISK")
+                                Text(if (magiskInstalled) "OPEN INSTALLED MAGISK" else "INSTALL MAGISK APP")
                             }
+                            Text(
+                                if (magiskInstalled) "Magisk app is installed. Installing the app alone does NOT root the phone. Patch and install the matching boot image using a verified device-specific method."
+                                else "Magisk app is not detected. Install it first; this still will not root the phone by itself.",
+                                color = foreground,
+                                fontSize = 12.sp
+                            )
                         }
                         item { InfoCard("Root setup steps", "1. Back up your data. Bootloader unlocking usually factory-resets the phone.\n2. Confirm the exact model and firmware build.\n3. Obtain the matching stock boot.img or init_boot.img from the same firmware.\n4. Use Magisk to patch that image.\n5. Follow the verified device-specific fastboot instructions to flash the patched image.\n6. Reboot and return here to check root.") }
                         item { Divider(color = Gold.copy(alpha = 0.45f)) }
@@ -162,6 +169,23 @@ fun RootAssistantApp() {
                 item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+}
+
+private fun isMagiskInstalled(context: Context): Boolean {
+    return try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(
+                "com.topjohnwu.magisk",
+                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo("com.topjohnwu.magisk", 0)
+        }
+        true
+    } catch (_: Exception) {
+        false
     }
 }
 
@@ -199,10 +223,12 @@ private fun RootCheckCard() {
                             } else {
                                 val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
                                 if (process.exitValue() == 0 && output.contains("uid=0")) "ROOT ACCESS CONFIRMED: $output"
-                                else "Root not confirmed: ${output.ifBlank { "no output" }}"
+                                else if (output.contains("denied", ignoreCase = true)) "Root request was denied. Open Magisk and check its Superuser settings."
+                                else "Magisk/su did not grant root: ${output.ifBlank { "no output" }}. Installing Magisk Manager alone does not mean root is active."
                             }
                         } catch (_: Exception) {
-                            "Root not detected. Use the Root tab for the supported Magisk workflow."
+                            if (isMagiskInstalled(context)) "Magisk app is installed, but root is not active or su is unavailable. Installing Magisk Manager alone does not root Android."
+                            else "Root not detected and Magisk app is not installed. Confirm your device's supported rooting method first."
                         }
                         (context as? ComponentActivity)?.runOnUiThread {
                             result = check
