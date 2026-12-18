@@ -1,26 +1,32 @@
 # ANDROID-ROOT-ASSISTANT
 
-A native Android device-diagnostics and rooting-compatibility workspace, built with Kotlin and Jetpack Compose.
+A native Android device-diagnostics and model-specific rooting workflow app built with Kotlin and Jetpack Compose.
 
-## Current build
+## Current features
 
-- Detects Android manufacturer, brand, model, device codename, product, hardware, SoC (where exposed), Android/API version, security patch and build fingerprint.
-- Copies a device report for model-specific compatibility research.
-- Includes an optional, read-only check for an already-installed `su` binary. The check is user-triggered and does not install root.
-- Provides compatibility and safety screens with black/gold dark mode and ivory/gold light mode.
-- Builds a debug APK with GitHub Actions.
+- Detects manufacturer, brand, model, device codename, product, hardware, SoC (where exposed), Android/API version, security patch and build fingerprint.
+- Copies a device report for compatibility research.
+- Checks whether root is already installed.
+- Root tab opens the installed Magisk app or official Magisk releases page and explains the patch/install workflow.
+- Unroot option opens Magisk so the user can choose **Uninstall Magisk → Complete Uninstall**.
+- Black/gold launcher shield and dark theme, plus ivory/gold light theme.
+- GitHub Actions builds debug APK and a release APK signed with a fresh random key.
 
-## Rooting limitations
+## Important rooting limitation
 
-There is no safe universal one-tap rooting method for every Android phone. A standard third-party Android app cannot silently unlock a locked bootloader or write protected boot partitions. Rooting support depends on the exact model/region, firmware build, OEM bootloader policy, partition layout and a tested recovery path.
+The app does **not** silently root a phone or bypass a locked bootloader. A normal Android app cannot grant itself superuser privileges or write protected boot partitions. Actual rooting requires a bootloader-unlock path permitted by the device maker, the exact matching stock boot/init_boot image, and verified model-specific fastboot instructions. The user must perform and confirm those steps.
 
-The first validation target is Vivo V30. The app deliberately reports compatibility as **NOT VERIFIED** until the exact variant and firmware have a confirmed, tested method. It must never select or flash images based only on a marketing name.
+The first validation target is Vivo V30, but it remains **NOT VERIFIED** until the exact regional model and firmware are checked. Never flash an image based only on a marketing name.
 
-Future device support should be added as individually reviewed compatibility records. A supported workflow may prepare matching stock images and guide the official Magisk process; any destructive operation must be explicit, user-confirmed and model-specific. No exploit-based bootloader bypass or unverified flashing is included.
+The Unroot button opens Magisk; it does not issue a blind partition flash. If restoring a stock image is necessary, use only the original image for the exact installed firmware. A wrong image can prevent booting.
 
-## Build
+## Build and download
 
-Open **Actions → Build Android APK** and run the workflow. Download the `android-root-assistant-debug` artifact from the completed run.
+Open **Actions → Build Android APK**, select the latest completed run, then download:
+- `android-root-assistant-debug` for debug installation.
+- `android-root-assistant-release` for the signed release APK.
+
+The release workflow generates a new random signing key on every run. Because the key changes, a later release cannot update the previous install in place; uninstall the old app before installing a newly signed release. Do not use this setup for Play Store distribution or production updates. A persistent private signing key should be configured through GitHub Actions secrets for that.
 
 ## References
 
