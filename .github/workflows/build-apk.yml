@@ -23,21 +23,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Create one-time random release signing key
+      - name: Create a random one-build release signing key
         shell: bash
         run: |
           STORE_PASS="$(openssl rand -hex 24)"
-          KEY_PASS="$(openssl rand -hex 24)"
-          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-key.jks" >> "$GITHUB_ENV"
+          # PKCS12 requires the private-key password to match the store password.
+          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/release-key.p12" >> "$GITHUB_ENV"
           echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=rootassistant" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
-          keytool -genkeypair -v             -keystore "$GITHUB_WORKSPACE/release-key.jks"             -storepass "$STORE_PASS"             -alias rootassistant             -keypass "$KEY_PASS"             -keyalg RSA -keysize 3072 -validity 10000             -dname "CN=Android Root Assistant, OU=Release, O=Android Root Assistant, L=Unknown, S=Unknown, C=IN"
-          {
-            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS"
-            echo "ANDROID_KEY_ALIAS=rootassistant"
-            echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
-          } > signing-credentials.txt
+          echo "ANDROID_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          keytool -genkeypair -v             -storetype PKCS12             -keystore "$GITHUB_WORKSPACE/release-key.p12"             -storepass "$STORE_PASS"             -alias rootassistant             -keypass "$STORE_PASS"             -keyalg RSA -keysize 3072 -validity 10000             -dname "CN=Android Root Assistant, OU=Release, O=Android Root Assistant, L=Unknown, S=Unknown, C=IN"
 
       - name: Build debug and signed release APKs
         run: gradle --no-daemon assembleDebug assembleRelease
@@ -53,11 +48,3 @@ jobs:
         with:
           name: android-root-assistant-release
           path: app/build/outputs/apk/release/*.apk
-
-      - name: Preserve release signing key for future updates
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-root-assistant-signing-key-KEEP-PRIVATE
-          path: |
-            release-key.jks
-            signing-credentials.txt
